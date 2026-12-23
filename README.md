@@ -163,6 +163,13 @@ Size the canvas before rendering — its pixel size is the print size.
   press model on the CPU, one pixel at a time, no GPU. This is what
   the tests assert on; `pressCharacter(seed)` rolls the seeded plate
   drift, roller phase, and starvation offset.
+- `renderPressPixels(sample, width, height, params?)` — a whole sheet
+  on the CPU into an RGBA buffer; `renderPressRows(...)` prints it a
+  band at a time so a page can stay responsive, and
+  `samplerFromPixels(data, width, height)` feeds either from raw
+  pixels. `pressBackend(webgl2Available)` picks `'webgl2'` or `'cpu'`.
+  The demo press falls back to this when WebGL2 won't lend itself —
+  same dials, smaller sheet, slower pull.
 
 ### Press setups
 
@@ -248,9 +255,12 @@ it is 0.x the dials may still move between minor versions.
 - **The output is an opaque sheet.** White in your artwork becomes
   paper, and transparent artwork is treated as unprinted paper — the
   colour hiding under the alpha does not print.
-- **WebGL2 or nothing.** No canvas-2D fallback. The shader takes twenty
-  texture taps per pixel plus noise: fine on a desktop GPU at poster
-  size, a real cost full-screen on a phone. Print at the size you display.
+- **The CPU press is a proof, not a production run.** Without WebGL2
+  the demo prints on the CPU at a smaller sheet, band by band — the
+  same model, but a pull takes a moment and the download is 720px
+  wide, not print size. On the GPU the shader takes twenty texture
+  taps per pixel plus noise: fine on a desktop at poster size, a real
+  cost full-screen on a phone. Print at the size you display.
 - Parameters are tuned by eye against test prints, not against a
   densitometer.
 

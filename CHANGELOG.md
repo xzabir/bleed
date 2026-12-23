@@ -5,7 +5,12 @@ spirit: while Bleed is 0.x, a minor bump may move the dials.
 
 ## Unreleased
 
-- Nothing on the drying rack yet.
+- A CPU press for browsers without WebGL2. `renderPressPixels` /
+  `renderPressRows` print a whole sheet (or a band of it) with the
+  same model `compositePixel` describes, `samplerFromPixels` feeds
+  them from raw pixels, and `pressBackend` picks the press. The demo
+  falls back to it automatically: same dials, presets and seed, a
+  smaller proof printed band by band, and a 720px PNG download.
 
 ## 0.2.0 — 2026-12-23
 

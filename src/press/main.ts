@@ -16,6 +16,7 @@ import {
   downloadBlob,
   downloadText,
   exportPresetJSON,
+  pressBackend,
 } from '../index';
 import type {
   HalftoneMode,
@@ -24,6 +25,7 @@ import type {
   PresetName,
   PressParams,
 } from '../index';
+import { CpuPress } from './cpu-press';
 import { DEFAULT_COPY, drawPoster, drawUploadedArtwork } from './poster';
 
 // --------------------------------------------------------------------- types
@@ -171,8 +173,9 @@ function pressParams(): PressParams {
   };
 }
 
-// WebGL2 or nothing: if the browser won't provide a context, the dials
-// still turn and the fallback notice explains the empty bench.
+// WebGL2 if the browser will lend it; otherwise the CPU press prints
+// the same model on a 2D canvas, slower and a touch softer. Either
+// way the dials turn and ink lands.
 const press: BleedRenderer | null = (() => {
   try {
     return new BleedRenderer(el<HTMLCanvasElement>('press-canvas'), pressParams());
@@ -180,6 +183,14 @@ const press: BleedRenderer | null = (() => {
     return null;
   }
 })();
+const backend = pressBackend(press !== null);
+const cpuPress =
+  backend === 'cpu' ? new CpuPress(el<HTMLCanvasElement>('cpu-canvas')) : null;
+if (cpuPress) {
+  el<HTMLCanvasElement>('press-canvas').hidden = true;
+  el<HTMLCanvasElement>('cpu-canvas').hidden = false;
+  fallbackEl.hidden = false;
+}
 
 function say(message: string): void {
   statusEl.textContent = message;
@@ -199,7 +210,18 @@ function fitSheet(): void {
 }
 
 let renderQueued = false;
+let cpuTimer: number | undefined;
 function render(): void {
+  if (cpuPress) {
+    // The CPU press takes a breath between pulls: let the dial settle,
+    // then print. A newer pull supersedes one still coming off.
+    window.clearTimeout(cpuTimer);
+    cpuTimer = window.setTimeout(
+      () => void cpuPress.render(artwork, pressParams()),
+      220,
+    );
+    return;
+  }
   if (!press || renderQueued) return;
   renderQueued = true;
   requestAnimationFrame(() => {
@@ -209,6 +231,11 @@ function render(): void {
 }
 
 function printNow(): void {
+  if (cpuPress) {
+    window.clearTimeout(cpuTimer);
+    void cpuPress.render(artwork, pressParams());
+    return;
+  }
   press?.render(pressParams());
 }
 
@@ -516,10 +543,25 @@ seedEl.addEventListener('change', () => {
 // ---------------------------------------------------------------- downloads
 
 async function downloadPng(): Promise<void> {
-  if (!press) return;
+  if (!press && !cpuPress) return;
   pngBtn.disabled = true;
-  say('Printing at full size…');
   try {
+    if (cpuPress) {
+      say('Printing on the CPU press — this one takes a few seconds…');
+      const filename = `bleed-${activePreset.id}-seed-${state.seed}.png`;
+      const { blob, width, height } = await cpuPress.renderToPNG(
+        artwork,
+        pressParams(),
+      );
+      downloadBlob(filename, blob);
+      say(
+        `Saved ${filename} — ${width} × ${height} off the CPU press, ` +
+          `impression № ${String(impression).padStart(3, '0')}.`,
+      );
+      return;
+    }
+    if (!press) return;
+    say('Printing at full size…');
     // Re-screen at print size rather than stretching the proof:
     // renderToPNG scales the pixel-measured dials with the sheet, so
     // the export is the same print, bigger.
@@ -563,12 +605,14 @@ syncAllSliders();
 syncScreening();
 syncImpression();
 
-if (!press) {
-  fallbackEl.hidden = false;
-  printBtn.disabled = true;
-  pngBtn.disabled = true;
-  say('No WebGL, no ink. The dials still turn, but nothing prints.');
-} else {
+if (cpuPress) {
+  fitSheet();
+  printNow();
+  say(
+    'No WebGL2 here, so the CPU press is printing — same dials, ' +
+      'slower, a touch softer. Move a dial and give it a moment.',
+  );
+} else if (press) {
   press.setArtwork(artwork);
   fitSheet();
   printNow();

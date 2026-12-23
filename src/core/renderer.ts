@@ -43,7 +43,8 @@ import {
   clamp,
   clamp01,
   fibreNoise,
-  paperColorAt,
+  fleckAt,
+  mottleNoise,
   seedToInt,
   smoothstep,
 } from './paper.js';
@@ -197,7 +198,21 @@ export function compositePixel(
 ): Rgb {
   const p = normalizePressParams(params);
   const read: ArtworkSampler = typeof sample === 'function' ? sample : () => sample;
-  const character = pressCharacter(p.seed);
+  return compositeResolved(read, x, y, width, height, p, pressCharacter(p.seed));
+}
+
+// One pixel with the dials and the press's seeded character already
+// resolved, so printing a whole sheet on the CPU does not re-roll the
+// press for every pixel.
+function compositeResolved(
+  read: ArtworkSampler,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  p: NormalizedPressParams,
+  character: PressCharacter,
+): Rgb {
   const w = Math.max(width, 1);
   const h = Math.max(height, 1);
   const u = (x + 0.5) / w;
@@ -248,11 +263,16 @@ export function compositePixel(
     return total;
   };
 
-  let sheet = paperColorAt(x + 0.5, y + 0.5, w, h, {
-    seed: p.seed,
-    fiber: p.fiber,
-    tint: p.paperTint,
-  });
+  // The unprinted sheet, paperColorAt's maths with the fibre field
+  // already in hand rather than rolled a second time.
+  const mottle = mottleNoise((x + 0.5) / w, (y + 0.5) / h, p.seed);
+  let paperShade = (0.97 + mottle * 0.05) * (1 + (fibre - 0.5) * 0.16 * p.fiber);
+  paperShade *= 1 - fleckAt(x + 0.5, y + 0.5, p.seed) * 0.35 * (0.3 + p.fiber);
+  let sheet: Rgb = {
+    r: clamp01(p.paperTint.r * paperShade),
+    g: clamp01(p.paperTint.g * paperShade),
+    b: clamp01(p.paperTint.b * paperShade),
+  };
 
   for (const channel of PRINT_ORDER) {
     const cov = coverage(channel);
@@ -288,6 +308,109 @@ export function compositePixel(
     b: clamp01(sheet.b * shade),
   };
   return printed;
+}
+
+/** Which press a page should run: the GPU one, or its CPU twin. */
+export type PressBackend = 'webgl2' | 'cpu';
+
+/**
+ * Pick a backend from whether a WebGL2 context could be had. There is
+ * no third answer: without WebGL2 the CPU press prints the same model,
+ * slower and usually at a smaller sheet.
+ */
+export function pressBackend(webgl2Available: boolean): PressBackend {
+  return webgl2Available ? 'webgl2' : 'cpu';
+}
+
+/**
+ * An artwork sampler over a raw RGBA pixel buffer (ImageData-shaped),
+ * bilinear like the GPU texture, clamped at the edges.
+ */
+export function samplerFromPixels(
+  data: Uint8ClampedArray | Uint8Array,
+  width: number,
+  height: number,
+): (u: number, v: number) => ArtworkSample {
+  const w = Math.max(1, Math.floor(width));
+  const h = Math.max(1, Math.floor(height));
+  return (u, v) => {
+    const fx = clamp01(u) * w - 0.5;
+    const fy = clamp01(v) * h - 0.5;
+    const x0 = Math.floor(fx);
+    const y0 = Math.floor(fy);
+    const tx = fx - x0;
+    const ty = fy - y0;
+    const cx0 = Math.min(w - 1, Math.max(0, x0));
+    const cx1 = Math.min(w - 1, Math.max(0, x0 + 1));
+    const cy0 = Math.min(h - 1, Math.max(0, y0));
+    const cy1 = Math.min(h - 1, Math.max(0, y0 + 1));
+    const ia = (cy0 * w + cx0) * 4;
+    const ib = (cy0 * w + cx1) * 4;
+    const ic = (cy1 * w + cx0) * 4;
+    const id = (cy1 * w + cx1) * 4;
+    const wa = (1 - tx) * (1 - ty);
+    const wb = tx * (1 - ty);
+    const wc = (1 - tx) * ty;
+    const wd = tx * ty;
+    const channel = (offset: number) =>
+      ((data[ia + offset] ?? 255) * wa +
+        (data[ib + offset] ?? 255) * wb +
+        (data[ic + offset] ?? 255) * wc +
+        (data[id + offset] ?? 255) * wd) /
+      255;
+    return { r: channel(0), g: channel(1), b: channel(2), a: channel(3) };
+  };
+}
+
+/**
+ * Print a whole sheet on the CPU into an RGBA buffer, row by row, top
+ * left first — the fallback press for browsers without WebGL2, and the
+ * same model compositePixel describes one pixel at a time. Dials are
+ * resolved once for the sheet. This is honest work, not fast work:
+ * keep the sheet modest or expect a pause.
+ */
+export function renderPressPixels(
+  sample: ArtworkSampler | ArtworkSample | RgbTuple,
+  width: number,
+  height: number,
+  params?: PartialPressParams | null,
+): Uint8ClampedArray<ArrayBuffer> {
+  return renderPressRows(sample, width, height, params, 0, height);
+}
+
+/**
+ * Print rows [y0, y1) of a sheet on the CPU. Same sheet as
+ * renderPressPixels, a band at a time, so a page can print
+ * progressively and stay responsive between bands instead of locking
+ * up for the whole impression.
+ */
+export function renderPressRows(
+  sample: ArtworkSampler | ArtworkSample | RgbTuple,
+  width: number,
+  height: number,
+  params: PartialPressParams | null | undefined,
+  y0: number,
+  y1: number,
+): Uint8ClampedArray<ArrayBuffer> {
+  const w = Math.max(1, Math.floor(width));
+  const h = Math.max(1, Math.floor(height));
+  const top = Math.min(h, Math.max(0, Math.floor(y0)));
+  const bottom = Math.min(h, Math.max(top, Math.floor(y1)));
+  const p = normalizePressParams(params);
+  const character = pressCharacter(p.seed);
+  const read: ArtworkSampler = typeof sample === 'function' ? sample : () => sample;
+  const out = new Uint8ClampedArray(w * (bottom - top) * 4);
+  for (let y = top; y < bottom; y++) {
+    for (let x = 0; x < w; x++) {
+      const printed = compositeResolved(read, x, y, w, h, p, character);
+      const i = ((y - top) * w + x) * 4;
+      out[i] = Math.round(printed.r * 255);
+      out[i + 1] = Math.round(printed.g * 255);
+      out[i + 2] = Math.round(printed.b * 255);
+      out[i + 3] = 255;
+    }
+  }
+  return out;
 }
 
 // --- shaders ----------------------------------------------------------------

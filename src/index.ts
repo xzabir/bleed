@@ -49,7 +49,11 @@ export {
   DEFAULT_PRESS_PARAMS,
   FRAGMENT_SHADER,
   normalizePressParams,
+  pressBackend,
   pressCharacter,
+  renderPressPixels,
+  renderPressRows,
+  samplerFromPixels,
   VERTEX_SHADER,
 } from './core/renderer.js';
 export type {
@@ -57,6 +61,7 @@ export type {
   ArtworkSampler,
   ArtworkSource,
   NormalizedPressParams,
+  PressBackend,
   PressCharacter,
 } from './core/renderer.js';
 
