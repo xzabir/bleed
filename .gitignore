@@ -1,11 +1,23 @@
+# Dependencies and build output (Bleed itself has neither, but
+# examples and local experiments might)
 node_modules/
 dist/
-*.log
-.DS_Store
-.env
 coverage/
-# Rendered test prints and frame exports
+*.log
+
+# Local environment
+.env
+.env.*
+!.env.example
+.DS_Store
+
+
+# Rendered test prints and frame exports — impressions are cheap,
+# re-print them from the seed instead of committing them
 out/
 frames/
 *.mp4
 *.mov
+*.webm
+
+dist-demo/

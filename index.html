@@ -1,630 +1,294 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bleed — a small printing press for the browser</title>
-<meta name="description" content="Bleed prints artwork the way a real press would: plates out of register, ink bleeding into paper fibre, roller pressure, starvation patches. Every copy differs.">
-<style>
-  :root {
-    --paper: #f3efe4;
-    --paper-deep: #ece5d3;
-    --ink: #1b1712;
-    --ink-soft: #5c5546;
-    --rule: #d8d0ba;
-    --cyan: #0090b8;
-    --magenta: #d6006d;
-    --yellow: #e3b505;
-  }
-  * { box-sizing: border-box; }
-  html, body { margin: 0; padding: 0; }
-  body {
-    background:
-      radial-gradient(circle at 18% 8%, rgba(214, 0, 109, 0.05), transparent 34rem),
-      radial-gradient(circle at 88% 92%, rgba(0, 144, 184, 0.06), transparent 34rem),
-      var(--paper-deep);
-    color: var(--ink);
-    font-family: Georgia, "Times New Roman", serif;
-    min-height: 100vh;
-  }
-  .wrap { max-width: 1180px; margin: 0 auto; padding: 28px 22px 40px; }
-
-  header.masthead {
-    display: flex; align-items: baseline; justify-content: space-between;
-    gap: 18px; flex-wrap: wrap;
-    border-bottom: 3px double var(--ink);
-    padding-bottom: 14px; margin-bottom: 26px;
-  }
-  .masthead h1 {
-    margin: 0; font-size: clamp(44px, 7vw, 76px); line-height: 0.9;
-    letter-spacing: -0.02em; font-weight: 900; text-transform: uppercase;
-  }
-  .masthead h1 .dot { color: var(--magenta); }
-  .masthead p {
-    margin: 6px 0 0; font-style: italic; color: var(--ink-soft);
-    font-size: clamp(15px, 2vw, 18px); max-width: 34em;
-  }
-  .reg-mark {
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase;
-    color: var(--ink-soft); text-align: right; white-space: nowrap;
-  }
-  .reg-mark .target { font-size: 30px; line-height: 1; color: var(--ink); display: block; margin-bottom: 6px; }
-
-  main {
-    display: grid; grid-template-columns: 308px 1fr; gap: 34px; align-items: start;
-  }
-
-  .panel {
-    background: var(--paper);
-    border: 1px solid var(--rule);
-    box-shadow: 0 1px 0 rgba(27, 23, 18, 0.05), 0 14px 34px rgba(27, 23, 18, 0.08);
-    padding: 20px 20px 22px;
-  }
-  .panel h2 {
-    margin: 0 0 4px; font-size: 13px; letter-spacing: 0.22em;
-    text-transform: uppercase; font-family: ui-monospace, Menlo, monospace;
-    font-weight: 700;
-  }
-  .panel .hint { margin: 0 0 16px; font-size: 14px; font-style: italic; color: var(--ink-soft); }
-
-  label.field { display: block; margin-bottom: 18px; }
-  label.field > span, .slider label {
-    display: flex; justify-content: space-between; align-items: baseline;
-    font-family: ui-monospace, Menlo, monospace; font-size: 11.5px;
-    letter-spacing: 0.13em; text-transform: uppercase; margin-bottom: 7px;
-  }
-  .slider output { color: var(--ink-soft); letter-spacing: 0.04em; }
-  textarea#headline {
-    width: 100%; resize: vertical; min-height: 64px;
-    font: 700 19px/1.25 Georgia, serif; color: var(--ink);
-    background: #fbf8ef; border: 1px solid var(--rule); border-radius: 2px;
-    padding: 10px 12px; text-transform: uppercase;
-  }
-  textarea#headline:focus { outline: 2px solid var(--cyan); outline-offset: 1px; }
-
-  .slider { margin-bottom: 15px; }
-  .slider input[type="range"] {
-    width: 100%; margin: 0; accent-color: var(--accent, var(--ink)); cursor: pointer;
-  }
-  .slider p { margin: 3px 0 0; font-size: 12.5px; font-style: italic; color: var(--ink-soft); }
-
-  .actions { display: grid; gap: 10px; margin-top: 22px; }
-  button {
-    font-family: ui-monospace, Menlo, monospace; font-size: 13px;
-    letter-spacing: 0.14em; text-transform: uppercase;
-    padding: 14px 16px; border-radius: 2px; cursor: pointer;
-    transition: transform 0.08s ease, background 0.15s ease, color 0.15s ease;
-  }
-  button:active { transform: translateY(1px); }
-  button.primary { background: var(--ink); color: var(--paper); border: 1px solid var(--ink); }
-  button.primary:hover { background: var(--magenta); border-color: var(--magenta); }
-  button.secondary { background: transparent; color: var(--ink); border: 1px solid var(--ink); }
-  button.secondary:hover { background: var(--ink); color: var(--paper); }
-  button:disabled { opacity: 0.45; cursor: default; }
-
-  .impression {
-    margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--rule);
-    font-family: ui-monospace, Menlo, monospace; font-size: 11.5px;
-    letter-spacing: 0.13em; text-transform: uppercase; color: var(--ink-soft);
-    display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap;
-  }
-  .note { margin: 14px 0 0; font-size: 13.5px; font-style: italic; color: var(--ink-soft); line-height: 1.5; }
-
-  .stage { display: grid; justify-items: center; gap: 16px; }
-  .sheet {
-    width: min(100%, 620px); aspect-ratio: 4 / 5;
-    background: var(--paper);
-    box-shadow:
-      0 2px 3px rgba(27, 23, 18, 0.18),
-      0 24px 55px rgba(27, 23, 18, 0.22);
-    transform: rotate(-0.35deg);
-    position: relative;
-  }
-  .sheet canvas { display: block; width: 100%; height: 100%; }
-  .sheet.printing { animation: settle 0.45s ease; }
-  @keyframes settle {
-    0% { transform: rotate(-0.35deg) translateY(-9px); }
-    55% { transform: rotate(-0.15deg) translateY(2px); }
-    100% { transform: rotate(-0.35deg) translateY(0); }
-  }
-  .caption {
-    font-family: ui-monospace, Menlo, monospace; font-size: 11.5px;
-    letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-soft);
-    text-align: center;
-  }
-  .fallback {
-    position: absolute; inset: 0; display: none; place-items: center;
-    padding: 32px; text-align: center; font-style: italic; color: var(--ink-soft);
-  }
-  .fallback.show { display: grid; }
-
-  footer {
-    margin-top: 38px; padding-top: 14px; border-top: 1px solid var(--rule);
-    display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap;
-    font-family: ui-monospace, Menlo, monospace; font-size: 11.5px;
-    letter-spacing: 0.13em; text-transform: uppercase; color: var(--ink-soft);
-  }
-
-  @media (max-width: 860px) {
-    main { grid-template-columns: 1fr; }
-    .stage { order: -1; }
-    .reg-mark { display: none; }
-  }
-</style>
-</head>
-<body>
-<div class="wrap">
-  <header class="masthead">
-    <div>
-      <h1>Bleed<span class="dot">.</span></h1>
-      <p>A small printing press for the browser. Plates drift, ink bleeds into
-         the fibre, rollers press unevenly — and no two copies come out alike.</p>
-    </div>
-    <div class="reg-mark">
-      <span class="target" aria-hidden="true">◎</span>
-      CMYK · edition of one<br>est. on this page
-    </div>
-  </header>
-
-  <main>
-    <section class="panel" aria-label="Press controls">
-      <h2>The press</h2>
-      <p class="hint">Set the type, tune the imperfections, pull a copy.</p>
-
-      <label class="field">
-        <span>Headline</span>
-        <textarea id="headline" rows="2" maxlength="90" spellcheck="false">Ink never lands twice</textarea>
-      </label>
-
-      <div class="slider" style="--accent: var(--magenta)">
-        <label for="registration">Registration <output id="registration-out"></output></label>
-        <input id="registration" data-param="registration" type="range" min="0" max="6" step="0.1">
-        <p>How far the four plates miss each other.</p>
-      </div>
-
-      <div class="slider" style="--accent: var(--cyan)">
-        <label for="halftone">Halftone screen <output id="halftone-out"></output></label>
-        <input id="halftone" data-param="halftone" type="range" min="3" max="12" step="0.5">
-        <p>Dot size, at the old press angles: 15°, 75°, 0°, 45°.</p>
-      </div>
-
-      <div class="slider" style="--accent: #7a4a21">
-        <label for="bleed">Ink bleed <output id="bleed-out"></output></label>
-        <input id="bleed" data-param="bleed" type="range" min="0" max="1" step="0.01">
-        <p>Absorption and dot gain as wet ink meets paper.</p>
-      </div>
-
-      <div class="slider" style="--accent: #8a7a4d">
-        <label for="fiber">Paper fibre <output id="fiber-out"></output></label>
-        <input id="fiber" data-param="fiber" type="range" min="0" max="1" step="0.01">
-        <p>The grain of the stock, flecks and all.</p>
-      </div>
-
-      <div class="slider" style="--accent: #44403a">
-        <label for="pressure">Roller pressure <output id="pressure-out"></output></label>
-        <input id="pressure" data-param="pressure" type="range" min="0" max="1" step="0.01">
-        <p>Banding as the sheet feeds through the rollers.</p>
-      </div>
-
-      <div class="slider" style="--accent: var(--yellow)">
-        <label for="starvation">Ink starvation <output id="starvation-out"></output></label>
-        <input id="starvation" data-param="starvation" type="range" min="0" max="1" step="0.01">
-        <p>Patches and streaks where the ink never arrived.</p>
-      </div>
-
-      <div class="slider" style="--accent: var(--ink)">
-        <label for="ink">Ink density <output id="ink-out"></output></label>
-        <input id="ink" data-param="ink" type="range" min="0.5" max="1" step="0.01">
-        <p>How heavily the press is inked overall.</p>
-      </div>
-
-      <div class="actions">
-        <button class="primary" id="print" type="button">↻&nbsp; Print another copy</button>
-        <button class="secondary" id="download" type="button">Download PNG</button>
-      </div>
-
-      <div class="impression">
-        <span id="impression-no">Impression № 001</span>
-        <span id="impression-seed">Seed 7</span>
-      </div>
-      <p class="note">Every pull re-rolls the plate drift, fibre, pressure and
-        starvation. Keep the seed and the same sheet comes off the press again.</p>
-    </section>
-
-    <section class="stage" aria-label="Printed sheet">
-      <div class="sheet" id="sheet">
-        <canvas id="press" width="1240" height="1550"></canvas>
-        <div class="fallback" id="fallback">
-          This press needs WebGL to lay ink down, and your browser would not
-          lend it. Try a recent browser and pull another copy.
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Bleed — a small printing press for the browser</title>
+    <meta
+      name="description"
+      content="Bleed prints artwork the way a real press would: plates out of register, ink bleeding into paper fibre, roller banding, starvation patches. Every copy differs."
+    />
+    <link rel="stylesheet" href="./src/press/style.css" />
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="masthead">
+        <div class="masthead-type">
+          <h1>Bleed<span class="dot">.</span></h1>
+          <p>
+            A small printing press for the browser. Plates drift, ink bleeds into the
+            fibre, rollers press unevenly — and no two copies come out alike.
+          </p>
         </div>
-      </div>
-      <p class="caption">Fresh off the press — still slightly wet</p>
-    </section>
-  </main>
+        <div class="masthead-marks" aria-hidden="true">
+          <span class="reg-target"></span>
+          <span class="cmyk-chips">
+            <i class="chip chip-c"></i><i class="chip chip-m"></i
+            ><i class="chip chip-y"></i><i class="chip chip-k"></i>
+          </span>
+          <span class="masthead-note"
+            >CMYK · edition of one<br />est. on this page</span
+          >
+        </div>
+      </header>
 
-  <footer>
-    <span>Bleed · a printing press, of sorts</span>
-    <span>by Zabir Hossain · xzabir</span>
-  </footer>
-</div>
+      <main>
+        <!-- ======================= the press controls ======================= -->
+        <section class="panel" aria-label="Press controls">
+          <div class="panel-head">
+            <h2>Choose a press</h2>
+            <p class="hint">
+              Four machines, four tempers. Pick one, then argue with its dials.
+            </p>
+          </div>
 
-<script type="module">
-import { defaultParams, makeFragmentShader, randomiseParams } from "./src/bleed.js";
+          <div
+            class="preset-rail"
+            id="preset-rail"
+            role="group"
+            aria-label="Press presets"
+          >
+            <!-- preset cards are built by main.ts from PRESETS -->
+          </div>
 
-const SOURCE_W = 1200;
-const SOURCE_H = 1500;
-const REFERENCE_W = 640; // slider pixels are measured against this sheet width
+          <div class="panel-head ruled">
+            <h2>Set the type</h2>
+            <p class="hint">The specimen poster re-sets itself as you type.</p>
+          </div>
 
-const params = { ...defaultParams };
-let impression = 1;
+          <label class="field">
+            <span>Headline</span>
+            <textarea id="headline" rows="2" maxlength="90" spellcheck="false">
+Ink never lands twice</textarea>
+          </label>
 
-const sheetEl = document.getElementById("sheet");
-const canvas = document.getElementById("press");
-const headlineEl = document.getElementById("headline");
-const printBtn = document.getElementById("print");
-const downloadBtn = document.getElementById("download");
+          <label class="field">
+            <span>Body copy</span>
+            <textarea id="body-copy" rows="3" maxlength="280" spellcheck="false">
+Plates drift. Ink sinks into the fibre. Rollers press harder where they please. Set the type, choose a press, and pull a copy — the next one will not match.</textarea>
+          </label>
 
-// --- the artwork, before the press gets to it ------------------------------
-// Flat colour on white, drawn the way a poster would be pasted up. The
-// shader separates it into plates and ruins it beautifully.
+          <div class="artwork-row">
+            <button
+              class="button button-quiet"
+              id="use-specimen"
+              type="button"
+              disabled
+            >
+              Back to the specimen
+            </button>
+            <span class="artwork-name" id="artwork-name">Specimen poster</span>
+          </div>
 
-const source = document.createElement("canvas");
-source.width = SOURCE_W;
-source.height = SOURCE_H;
+          <div class="panel-head ruled">
+            <h2>On press</h2>
+            <p class="hint">Every dial moves the sheet while it is still wet.</p>
+          </div>
 
-function wrapHeadline(ctx, text, maxWidth) {
-  const words = text.toUpperCase().split(/\s+/).filter(Boolean);
-  if (!words.length) return [""];
-  const lines = [];
-  let line = words[0];
-  for (const word of words.slice(1)) {
-    const candidate = `${line} ${word}`;
-    if (ctx.measureText(candidate).width <= maxWidth) {
-      line = candidate;
-    } else {
-      lines.push(line);
-      line = word;
-    }
-  }
-  lines.push(line);
-  return lines;
-}
+          <div id="sliders">
+            <div class="slider" style="--accent: var(--magenta)">
+              <label for="slider-registration"
+                >Registration
+                <output id="out-registration" for="slider-registration"></output
+              ></label>
+              <input
+                id="slider-registration"
+                data-control="registration"
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+              />
+              <p>How far the four plates miss each other.</p>
+            </div>
 
-function drawArtwork(headline) {
-  const ctx = source.getContext("2d");
-  const W = SOURCE_W;
-  const H = SOURCE_H;
-  const margin = 92;
+            <div class="slider" style="--accent: #b3541e">
+              <label for="slider-bleed"
+                >Bleed <output id="out-bleed" for="slider-bleed"></output
+              ></label>
+              <input
+                id="slider-bleed"
+                data-control="bleed"
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+              />
+              <p>Ink wicking sideways along the sheet, feathering every edge.</p>
+            </div>
 
-  ctx.globalCompositeOperation = "source-over";
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, W, H);
+            <div class="slider" style="--accent: #7a4a21">
+              <label for="slider-absorption"
+                >Absorption <output id="out-absorption" for="slider-absorption"></output
+              ></label>
+              <input
+                id="slider-absorption"
+                data-control="absorption"
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+              />
+              <p>How thirstily the stock drinks — dot gain, sinking colour.</p>
+            </div>
 
-  // Crop marks.
-  ctx.strokeStyle = "#16130f";
-  ctx.lineWidth = 2;
-  const crop = 34;
-  const len = 44;
-  for (const [x, y, dx, dy] of [
-    [crop, crop, 1, 1], [W - crop, crop, -1, 1],
-    [crop, H - crop, 1, -1], [W - crop, H - crop, -1, -1],
-  ]) {
-    ctx.beginPath();
-    ctx.moveTo(x + dx * 10, y);
-    ctx.lineTo(x + dx * (10 + len), y);
-    ctx.moveTo(x, y + dy * 10);
-    ctx.lineTo(x, y + dy * (10 + len));
-    ctx.stroke();
-  }
+            <div class="slider" style="--accent: #8a7a4d">
+              <label for="slider-fibre"
+                >Paper fibre <output id="out-fibre" for="slider-fibre"></output
+              ></label>
+              <input
+                id="slider-fibre"
+                data-control="fibre"
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+              />
+              <p>The grain of the sheet, flecks and all. Ink catches and skips.</p>
+            </div>
 
-  // Masthead line and registration target.
-  ctx.fillStyle = "#16130f";
-  ctx.font = "600 25px ui-monospace, Menlo, monospace";
-  ctx.textBaseline = "alphabetic";
-  ctx.fillText("BLEED PRESS — EDITION OF ONE", margin, 118);
-  ctx.fillRect(margin, 138, W - margin * 2, 3);
+            <div class="slider" style="--accent: #44403a">
+              <label for="slider-banding"
+                >Roller banding <output id="out-banding" for="slider-banding"></output
+              ></label>
+              <input
+                id="slider-banding"
+                data-control="banding"
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+              />
+              <p>Pressure stripes as the sheet feeds through the rollers.</p>
+            </div>
 
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.arc(W - margin - 26, 96, 24, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(W - margin - 62, 96);
-  ctx.lineTo(W - margin + 10, 96);
-  ctx.moveTo(W - margin - 26, 60);
-  ctx.lineTo(W - margin - 26, 132);
-  ctx.stroke();
+            <div class="slider" style="--accent: var(--yellow-deep)">
+              <label for="slider-starvation"
+                >Ink starvation
+                <output id="out-starvation" for="slider-starvation"></output
+              ></label>
+              <input
+                id="slider-starvation"
+                data-control="starvation"
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+              />
+              <p>Patches and streaks where the ink never arrived.</p>
+            </div>
 
-  // Headline, set as large as the sheet allows.
-  let size = 172;
-  let lines = [];
-  while (size > 54) {
-    ctx.font = `900 ${size}px "Arial Narrow", Arial, Helvetica, sans-serif`;
-    lines = wrapHeadline(ctx, headline, W - margin * 2);
-    const widest = Math.max(...lines.map((l) => ctx.measureText(l).width));
-    if (lines.length <= 3 && widest <= W - margin * 2) break;
-    size -= 8;
-  }
-  ctx.fillStyle = "#16130f";
-  const lineHeight = size * 0.96;
-  let y = 196 + size * 0.82;
-  for (const line of lines.slice(0, 3)) {
-    ctx.fillText(line, margin - 4, y);
-    y += lineHeight;
-  }
+            <div class="slider" style="--accent: var(--cyan)">
+              <label for="slider-screen"
+                >Screen <output id="out-screen" for="slider-screen"></output
+              ></label>
+              <input
+                id="slider-screen"
+                data-control="screen"
+                type="range"
+                min="40"
+                max="240"
+                step="1"
+              />
+              <p>Halftone ruling. Coarse is newsprint, fine is a glossy magazine.</p>
+            </div>
+          </div>
 
-  // A magenta rule under the type.
-  ctx.fillStyle = "#ec008c";
-  ctx.fillRect(margin, Math.min(y + 6, 700), 210, 14);
+          <div class="screening">
+            <span class="screening-label" id="screening-label">Screening</span>
+            <div class="segmented" role="group" aria-labelledby="screening-label">
+              <button type="button" id="screen-am" aria-pressed="true">AM · dot</button>
+              <button type="button" id="screen-fm" aria-pressed="false">
+                FM · grain
+              </button>
+            </div>
+            <p class="screening-note" id="screening-note">
+              Clustered dots at the old press angles — 15°, 75°, 0°, 45°. Rosettes where
+              the screens agree, moiré where they don't.
+            </p>
+          </div>
 
-  // The picture: flat process shapes, multiplied where they overlap.
-  ctx.globalCompositeOperation = "multiply";
+          <div class="actions">
+            <button class="button button-primary" id="print-another" type="button">
+              <span aria-hidden="true">↻</span>&nbsp; Print another copy
+            </button>
 
-  ctx.save();
-  ctx.translate(400, 1085);
-  ctx.rotate(-0.13);
-  ctx.fillStyle = "#ffe600";
-  ctx.fillRect(-300, -190, 600, 380);
-  ctx.restore();
+            <div class="seed-row">
+              <label for="seed">Seed</label>
+              <input
+                id="seed"
+                type="number"
+                min="0"
+                max="999999"
+                step="1"
+                inputmode="numeric"
+              />
+              <span class="seed-note">same seed, same sheet</span>
+            </div>
 
-  ctx.fillStyle = "#00aeef";
-  ctx.beginPath();
-  ctx.arc(445, 1045, 252, 0, Math.PI * 2);
-  ctx.fill();
+            <label class="dropzone" id="dropzone" for="upload">
+              <span class="dropzone-title">Print your own artwork</span>
+              <span class="dropzone-note"
+                >Drop an image anywhere on the sheet, or click to choose one.</span
+              >
+              <input id="upload" type="file" accept="image/*" hidden />
+            </label>
 
-  ctx.fillStyle = "#ec008c";
-  ctx.beginPath();
-  ctx.arc(745, 985, 292, 0, Math.PI * 2);
-  ctx.fill();
+            <div class="download-row">
+              <button class="button button-secondary" id="download-png" type="button">
+                Download PNG
+              </button>
+              <button class="button button-secondary" id="download-json" type="button">
+                Preset JSON
+              </button>
+            </div>
+            <p class="download-note">
+              The PNG comes off at print size, screened for that size — not a screenshot
+              stretched.
+            </p>
+          </div>
 
-  ctx.strokeStyle = "#16130f";
-  ctx.lineWidth = 44;
-  ctx.beginPath();
-  ctx.arc(905, 1235, 168, Math.PI * 0.95, Math.PI * 2.05);
-  ctx.stroke();
+          <div class="impression">
+            <span id="impression-no">Impression № 001</span>
+            <span id="impression-press">Offset</span>
+          </div>
+          <p class="status" id="status" role="status" aria-live="polite"></p>
+        </section>
 
-  ctx.save();
-  ctx.translate(235, 1265);
-  ctx.rotate(0.5);
-  ctx.fillStyle = "#16130f";
-  ctx.fillRect(-170, -17, 340, 34);
-  ctx.restore();
+        <!-- ============================ the sheet ============================ -->
+        <section class="stage" aria-label="Printed sheet">
+          <div class="sheet-frame" id="sheet-frame">
+            <span class="corner-mark corner-tl" aria-hidden="true"></span>
+            <span class="corner-mark corner-tr" aria-hidden="true"></span>
+            <span class="corner-mark corner-bl" aria-hidden="true"></span>
+            <span class="corner-mark corner-br" aria-hidden="true"></span>
+            <div class="sheet" id="sheet">
+              <canvas id="press-canvas" width="1240" height="1550"></canvas>
+              <div class="fallback" id="fallback" hidden>
+                This press needs WebGL2 to lay ink down, and your browser would not lend
+                it. Try a recent browser and pull another copy.
+              </div>
+              <div class="drop-veil" id="drop-veil" aria-hidden="true">
+                <span>Let go — it goes on press</span>
+              </div>
+            </div>
+          </div>
+          <p class="caption" id="caption">Fresh off the press — still slightly wet</p>
+          <div class="colour-bar" aria-hidden="true">
+            <i style="--c: #00a3d9"></i><i style="--c: #e6007e"></i
+            ><i style="--c: #ffd900"></i><i style="--c: #191410"></i
+            ><i style="--c: #7fd4f7"></i><i style="--c: #f78fc4"></i
+            ><i style="--c: #fff59a"></i><i style="--c: #8d877b"></i>
+          </div>
+        </section>
+      </main>
 
-  ctx.globalCompositeOperation = "source-over";
+      <footer>
+        <span>Bleed · a printing press, of sorts</span>
+        <span>by Zabir Hossain · xzabir</span>
+      </footer>
+    </div>
 
-  // Colophon and colour bars, the way a proof sheet carries them.
-  ctx.fillStyle = "#16130f";
-  ctx.font = "500 24px ui-monospace, Menlo, monospace";
-  ctx.fillText("INK ABSORPTION · PAPER FIBRE", margin, 1396);
-  ctx.fillText("ROLLER PRESSURE · REGISTRATION", margin, 1432);
-
-  const bars = ["#00aeef", "#ec008c", "#ffe600", "#16130f",
-                "#7fd4f7", "#f78fc4", "#fff59a", "#8d877b"];
-  const barW = 52;
-  const barX = W - margin - bars.length * barW;
-  bars.forEach((colour, i) => {
-    ctx.fillStyle = colour;
-    ctx.fillRect(barX + i * barW, 1362, barW, 76);
-  });
-}
-
-// --- WebGL press ------------------------------------------------------------
-
-const gl = canvas.getContext("webgl", { preserveDrawingBuffer: true })
-  || canvas.getContext("experimental-webgl", { preserveDrawingBuffer: true });
-
-const VERTEX_SHADER = `
-attribute vec2 a_position;
-varying vec2 v_uv;
-void main() {
-  v_uv = a_position * 0.5 + 0.5;
-  gl_Position = vec4(a_position, 0.0, 1.0);
-}
-`;
-
-let program = null;
-let uniforms = {};
-let texture = null;
-
-function compile(type, text) {
-  const shader = gl.createShader(type);
-  gl.shaderSource(shader, text);
-  gl.compileShader(shader);
-  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-    console.error(gl.getShaderInfoLog(shader));
-    gl.deleteShader(shader);
-    return null;
-  }
-  return shader;
-}
-
-// A new seed means new plate directions, so the shader is recompiled for
-// each impression. Sliders only touch uniforms.
-function buildProgram() {
-  const vertex = compile(gl.VERTEX_SHADER, VERTEX_SHADER);
-  const fragment = compile(gl.FRAGMENT_SHADER, makeFragmentShader(params));
-  if (!vertex || !fragment) return false;
-  const next = gl.createProgram();
-  gl.attachShader(next, vertex);
-  gl.attachShader(next, fragment);
-  gl.linkProgram(next);
-  if (!gl.getProgramParameter(next, gl.LINK_STATUS)) {
-    console.error(gl.getProgramInfoLog(next));
-    return false;
-  }
-  if (program) gl.deleteProgram(program);
-  program = next;
-  uniforms = {};
-  for (const name of [
-    "u_source", "u_resolution", "u_seed", "u_registration", "u_halftone",
-    "u_bleed", "u_fiber", "u_pressure", "u_starvation", "u_ink",
-  ]) {
-    uniforms[name] = gl.getUniformLocation(program, name);
-  }
-  return true;
-}
-
-function uploadArtwork() {
-  if (!texture) texture = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D, texture);
-  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
-}
-
-function render() {
-  if (!gl || !program) return;
-  gl.viewport(0, 0, canvas.width, canvas.height);
-  gl.useProgram(program);
-
-  const position = gl.getAttribLocation(program, "a_position");
-  const buffer = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-  gl.bufferData(
-    gl.ARRAY_BUFFER,
-    new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]),
-    gl.STATIC_DRAW,
-  );
-  gl.enableVertexAttribArray(position);
-  gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
-
-  // Keep dots and plate drift the same size relative to the sheet, whatever
-  // resolution we happen to be printing at.
-  const scale = canvas.width / REFERENCE_W;
-  gl.activeTexture(gl.TEXTURE0);
-  gl.bindTexture(gl.TEXTURE_2D, texture);
-  gl.uniform1i(uniforms.u_source, 0);
-  gl.uniform2f(uniforms.u_resolution, canvas.width, canvas.height);
-  gl.uniform1f(uniforms.u_seed, params.seed % 997);
-  gl.uniform1f(uniforms.u_registration, params.registration * scale);
-  gl.uniform1f(uniforms.u_halftone, params.halftone * scale);
-  gl.uniform1f(uniforms.u_bleed, params.bleed);
-  gl.uniform1f(uniforms.u_fiber, params.fiber);
-  gl.uniform1f(uniforms.u_pressure, params.pressure);
-  gl.uniform1f(uniforms.u_starvation, params.starvation);
-  gl.uniform1f(uniforms.u_ink, params.ink);
-
-  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-  gl.deleteBuffer(buffer);
-}
-
-function fitCanvas() {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const width = Math.round(canvas.clientWidth * dpr);
-  const height = Math.round(canvas.clientHeight * dpr);
-  if (width > 0 && (canvas.width !== width || canvas.height !== height)) {
-    canvas.width = width;
-    canvas.height = height;
-  }
-}
-
-// --- controls ---------------------------------------------------------------
-
-const sliders = [...document.querySelectorAll("input[data-param]")];
-const format = (key, value) =>
-  key === "registration" || key === "halftone"
-    ? `${Number(value).toFixed(1)} px`
-    : `${Math.round(value * 100)}%`;
-
-function syncSliders() {
-  for (const slider of sliders) {
-    const key = slider.dataset.param;
-    slider.value = params[key];
-    document.getElementById(`${key}-out`).textContent = format(key, params[key]);
-  }
-}
-
-function syncImpression() {
-  document.getElementById("impression-no").textContent =
-    `Impression № ${String(impression).padStart(3, "0")}`;
-  document.getElementById("impression-seed").textContent = `Seed ${params.seed}`;
-}
-
-for (const slider of sliders) {
-  slider.addEventListener("input", () => {
-    const key = slider.dataset.param;
-    params[key] = Number.parseFloat(slider.value);
-    document.getElementById(`${key}-out`).textContent = format(key, params[key]);
-    render();
-  });
-}
-
-let headlineTimer = null;
-headlineEl.addEventListener("input", () => {
-  clearTimeout(headlineTimer);
-  headlineTimer = setTimeout(() => {
-    drawArtwork(headlineEl.value.trim() || "Bleed");
-    if (gl) {
-      uploadArtwork();
-      render();
-    }
-  }, 120);
-});
-
-printBtn.addEventListener("click", () => {
-  if (!gl) return;
-  const next = randomiseParams();
-  // Nudge the press settings toward the new roll rather than wiping out
-  // whatever the printer had dialled in; the seed does the rest.
-  for (const key of ["registration", "halftone", "bleed", "fiber", "pressure", "starvation", "ink"]) {
-    params[key] = Math.round((params[key] * 0.6 + next[key] * 0.4) * 1000) / 1000;
-  }
-  params.seed = next.seed;
-  impression += 1;
-  buildProgram();
-  syncSliders();
-  syncImpression();
-  render();
-  sheetEl.classList.remove("printing");
-  void sheetEl.offsetWidth; // restart the settle animation
-  sheetEl.classList.add("printing");
-});
-
-downloadBtn.addEventListener("click", () => {
-  if (!gl) return;
-  const { width, height } = canvas;
-  canvas.width = 1600;
-  canvas.height = 2000;
-  render();
-  canvas.toBlob((blob) => {
-    canvas.width = width;
-    canvas.height = height;
-    render();
-    if (!blob) return;
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `bleed-impression-${String(impression).padStart(3, "0")}.png`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 4000);
-  }, "image/png");
-});
-
-window.addEventListener("resize", () => {
-  fitCanvas();
-  render();
-});
-
-// --- first pull -------------------------------------------------------------
-
-drawArtwork(headlineEl.value);
-syncSliders();
-syncImpression();
-
-if (!gl || !buildProgram()) {
-  document.getElementById("fallback").classList.add("show");
-  printBtn.disabled = true;
-  downloadBtn.disabled = true;
-} else {
-  uploadArtwork();
-  fitCanvas();
-  render();
-}
-</script>
-</body>
+    <script type="module" src="./src/press/main.ts"></script>
+  </body>
 </html>
